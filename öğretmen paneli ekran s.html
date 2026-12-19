@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Öğretmen Ekran Süresi İzleme Paneli</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; min-height: 100vh; padding: 16px; }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid #334155; }
+    h1 { font-size: 22px; }
+    .sub { color: #94a3b8; font-size: 13px; margin-top: 3px; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { padding: 9px 14px; border-radius: 9px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: #38bdf8; color: #082f49; }
+    .btn-secondary { background: #334155; color: #f8fafc; }
+    .btn-danger { background: #ef4444; color: #fff; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat-card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; }
+    .stat-label { font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
+    .stat-val { font-size: 24px; font-weight: 700; color: #f8fafc; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    input, select { padding: 10px 12px; border-radius: 9px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 14px; outline: none; }
+    input[type="text"] { flex: 1; min-width: 190px; }
+    .table-wrap { background: #1e293b; border: 1px solid #334155; border-radius: 14px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #334155; font-size: 13px; }
+    th { background: #0f172a; color: #cbd5e1; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+    tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .pill-ok { background: rgba(34,197,94,0.2); color: #86efac; }
+    .pill-warn { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .pill-danger { background: rgba(239,68,68,0.2); color: #fca5a5; }
+    .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .bar-bg { background: #334155; height: 7px; border-radius: 999px; width: 110px; overflow: hidden; margin-top: 4px; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .empty { text-align: center; padding: 32px; color: #94a3b8; }
+    @media print {
+      body { background: #fff; color: #000; }
+      .header-actions, .controls, .no-print { display: none !important; }
+      .stat-card, .table-wrap { border: 1px solid #ccc; background: #fff; color: #000; }
+      th { background: #f1f5f9; color: #000; }
+      td { border-bottom: 1px solid #ddd; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Öğretmen Ekran Süresi İzleme Paneli</h1>
+        <div class="sub" id="modeStatus">Mod: Çevrimiçi (Her 5 sn güncellenir)</div>
+      </div>
+      <div class="header-actions">
+        <button class="btn-primary" id="refreshBtn" type="button">Yenile</button>
+        <button class="btn-secondary" type="button" onclick="window.print()">Yazdır / PDF</button>
+        <button class="btn-danger" id="clearDayBtn" type="button">Bu Günü Sil</button>
+      </div>
+    </header>
+
+    <div class="controls">
+      <input type="date" id="datePicker" title="Tarih Seç" />
+      <input type="text" id="searchInput" placeholder="Öğrenci adı veya sınıf ara..." />
+      <select id="sortSelect">
+        <option value="desc">Süre: Çoktan Aza</option>
+        <option value="asc">Süre: Azdan Çoğa</option>
+        <option value="active">Önce Şu An Aktif Olanlar</option>
+        <option value="name">Ada Göre (A-Z)</option>
+      </select>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Kayıtlı Öğrenci</div><div class="stat-val" id="statCount">0</div></div>
+      <div class="stat-card"><div class="stat-label">Ortalama Süre</div><div class="stat-val" id="statAvg">0 dk</div></div>
+      <div class="stat-card"><div class="stat-label">Şu An Hala Bakan</div><div class="stat-val" id="statActive" style="color:#4ade80;">0</div></div>
+      <div class="stat-card"><div class="stat-label">Limiti Aşan (&gt;3 sa)</div><div class="stat-val" id="statOver" style="color:#f87171;">0</div></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Öğrenci</th><th>Sınıf</th><th>Canlı Durum</th><th>Toplam Süre</th><th>Ne Zaman Baktı?</th><th>Hedef Durumu</th><th class="no-print">İşlem</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="7" class="empty">Seçili tarihte veri yok.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const FIREBASE_DB_URL = "https://sinif-ekran-takibi-default-rtdb.firebaseio.com";
+    const DAILY_LIMIT_MIN = 180;
+    const LOCAL_KEY = "sinif_ekran_gunluk_db_v2";
+
+    function getTodayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    const datePicker = document.getElementById("datePicker");
+    datePicker.value = getTodayKey();
+    let studentsList = [];
+
+    const tableBody = document.getElementById("tableBody");
+    const searchInput = document.getElementById("searchInput");
+    const sortSelect = document.getElementById("sortSelect");
+    const modeStatus = document.getElementById("modeStatus");
+
+    function formatDuration(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      return h > 0 ? `${h} sa ${m} dk` : `${m} dk`;
+    }
+
+    function isReallyActive(s) {
+      if (s.status !== "Aktif") return false;
+      if (!s.timestamp) return true;
+      return (Date.now() - s.timestamp) < 90000;
+    }
+
+    async function fetchStudents() {
+      const selectedDate = datePicker.value || getTodayKey();
+      try {
+        const url = `${FIREBASE_DB_URL.replace(/\/$/, "")}/logs/${selectedDate}.json`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        studentsList = data ? Object.values(data) : [];
+        modeStatus.textContent = "Mod: Çevrimiçi (Her 5 sn güncellenir)";
+        render();
+      } catch (e) {
+        const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}");
+        studentsList = raw[selectedDate] ? Object.values(raw[selectedDate]) : [];
+        modeStatus.textContent = "Mod: Yerel önbellek (Firebase bağlantısı kontrol edilmeli)";
+        render();
+      }
+    }
+
+    async function deleteStudent(id) {
+      const selectedDate = datePicker.value || getTodayKey();
+      if (!confirm("Bu öğrencinin seçili gündeki kaydını silmek istiyor musun?")) return;
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, "")}/logs/${selectedDate}/${encodeURIComponent(id)}.json`, { method: "DELETE" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+      } catch (e) {
+        alert("Sunucudan silinemedi. Firebase izinlerini kontrol et.");
+      }
+      fetchStudents();
+    }
+
+    async function clearSelectedDay() {
+      const selectedDate = datePicker.value || getTodayKey();
+      if (!confirm(`${selectedDate} tarihindeki tüm kayıtları silmek istiyor musun?`)) return;
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, "")}/logs/${selectedDate}.json`, { method: "DELETE" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+      } catch (e) {
+        alert("Günlük kayıt sunucudan silinemedi. Firebase izinlerini kontrol et.");
+      }
+      fetchStudents();
+    }
+
+    function render() {
+      const q = searchInput.value.trim().toLowerCase();
+      const sortBy = sortSelect.value;
+
+      let filtered = studentsList.filter(s =>
+        (s.name || "").toLowerCase().includes(q) || (s.cls || "").toLowerCase().includes(q)
+      );
+
+      if (sortBy === "desc") filtered.sort((a, b) => (b.seconds || 0) - (a.seconds || 0));
+      else if (sortBy === "asc") filtered.sort((a, b) => (a.seconds || 0) - (b.seconds || 0));
+      else if (sortBy === "active") filtered.sort((a, b) => Number(isReallyActive(b)) - Number(isReallyActive(a)));
+      else filtered.sort((a, b) => (a.name || "").localeCompare(b.name || "", "tr"));
+
+      const total = studentsList.length;
+      const sumSec = studentsList.reduce((acc, s) => acc + (s.seconds || 0), 0);
+      document.getElementById("statCount").textContent = total;
+      document.getElementById("statAvg").textContent = formatDuration(total ? Math.round(sumSec / total) : 0);
+      document.getElementById("statActive").textContent = studentsList.filter(isReallyActive).length;
+      document.getElementById("statOver").textContent = studentsList.filter(s => (s.seconds || 0) > DAILY_LIMIT_MIN * 60).length;
+
+      if (filtered.length === 0) {
+        tableBody.innerHTML = `<tr><td colspan="7" class="empty">Bu tarihte kayıtlı öğrenci yok.</td></tr>`;
+        return;
+      }
+
+      tableBody.innerHTML = filtered.map(s => {
+        const sec = Number(s.seconds || 0);
+        const min = sec / 60;
+        const pct = Math.min(100, (min / DAILY_LIMIT_MIN) * 100);
+        const live = isReallyActive(s);
+        let pillClass = "pill-ok", pillText = "Normal", color = "#22c55e";
+        if (min > DAILY_LIMIT_MIN) { pillClass = "pill-danger"; pillText = "Limit Aşıldı"; color = "#ef4444"; }
+        else if (min >= DAILY_LIMIT_MIN * 0.7) { pillClass = "pill-warn"; pillText = "Dikkat"; color = "#f59e0b"; }
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(s.name || "-")}</strong></td>
+            <td>${escapeHtml(s.cls || "-")}</td>
+            <td><span class="live-dot" style="background:${live ? "#22c55e" : "#64748b"};"></span>${live ? "<strong style='color:#4ade80;'>Hala Bakıyor</strong>" : "<span style='color:#94a3b8;'>Durdu</span>"}</td>
+            <td><strong>${formatDuration(sec)}</strong><div class="bar-bg"><div class="bar-fill" style="width:${pct}%; background:${color};"></div></div></td>
+            <td style="font-size:12px; color:#cbd5e1;">İlk: ${escapeHtml(s.firstSeen || "-")}<br>Son: ${escapeHtml(s.lastSeen || "-")}</td>
+            <td><span class="pill ${pillClass}">${pillText}</span></td>
+            <td class="no-print"><button class="btn-secondary" type="button" data-delete-id="${escapeHtml(s.id || "")}">Sil</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    tableBody.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-delete-id]");
+      if (!btn) return;
+      deleteStudent(btn.getAttribute("data-delete-id"));
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", fetchStudents);
+    document.getElementById("clearDayBtn").addEventListener("click", clearSelectedDay);
+    datePicker.addEventListener("change", fetchStudents);
+    searchInput.addEventListener("input", render);
+    sortSelect.addEventListener("change", render);
+
+    fetchStudents();
+    setInterval(fetchStudents, 5000);
+  </script>
+</body>
+</html>
